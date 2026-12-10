@@ -1,0 +1,1176 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  Boxes,
+  ClipboardCheck,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Receipt,
+  ShoppingCart,
+  Store,
+  Truck,
+  Users,
+  X,
+} from "lucide-react";
+import { signOutStaff } from "@/app/actions/auth";
+import { CreateStaffForm } from "@/app/dashboard/create-staff-form";
+import {
+  reviewStockAdjustment,
+  updateStaffProfile,
+} from "@/app/dashboard/actions";
+
+export interface ProfileRow {
+  id: string;
+  full_name: string;
+  email: string;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface ProductRow {
+  id: string;
+  code: string;
+  name: string;
+  category_name: string;
+  price: number;
+  quantity: number;
+  low_stock_threshold: number;
+  is_active: boolean;
+}
+
+export interface LowStockAlertRow {
+  id: string;
+  product_name: string;
+  product_code: string;
+  alert_type: string;
+  status: string;
+  quantity_at_alert: number;
+  threshold_at_alert: number;
+  created_at: string;
+}
+
+export interface InventoryMovementRow {
+  id: string;
+  product_name: string;
+  movement_type: string;
+  quantity_change: number;
+  quantity_before: number;
+  quantity_after: number;
+  performed_by_name: string;
+  created_at: string;
+}
+
+export interface DeliveryRow {
+  id: string;
+  reference_number: string;
+  status: string;
+  created_by_name: string;
+  received_by_name: string | null;
+  item_count: number;
+  total_units: number;
+  notes: string | null;
+  received_at: string | null;
+  created_at: string;
+}
+
+export interface SaleRow {
+  id: string;
+  transaction_number: string;
+  cashier_name: string;
+  total_amount: number;
+  status: string;
+  payment_methods: string;
+  item_count: number;
+  created_at: string;
+}
+
+export interface StockAdjustmentRow {
+  id: string;
+  adjustment_number: string;
+  submitted_by_name: string;
+  reviewed_by_name: string | null;
+  status: string;
+  reason: string;
+  item_count: number;
+  submitted_at: string;
+}
+
+export interface ActivityLogRow {
+  id: string;
+  actor_name: string;
+  action: string;
+  entity_type: string;
+  description: string;
+  created_at: string;
+}
+
+interface DashboardTabsProps {
+  currentUserId: string;
+  userEmail: string;
+  fullName: string;
+  roleLabel: string;
+  isAdmin: boolean;
+  totalRevenue: number;
+  activeProductsCount: number;
+  activeAlertsCount: number;
+  pendingAdjustmentsCount: number;
+  activeStaffCount: number;
+  profiles: ProfileRow[];
+  products: ProductRow[];
+  alerts: LowStockAlertRow[];
+  movements: InventoryMovementRow[];
+  deliveries: DeliveryRow[];
+  sales: SaleRow[];
+  adjustments: StockAdjustmentRow[];
+  activityLogs: ActivityLogRow[];
+}
+
+type TabId =
+  | "overview"
+  | "staff"
+  | "inventory"
+  | "deliveries"
+  | "sales"
+  | "adjustments";
+
+const TABS: {
+  id: TabId;
+  label: string;
+  subtitle: string;
+  icon: typeof LayoutDashboard;
+}[] = [
+  {
+    id: "overview",
+    label: "Overview",
+    subtitle: "Store-wide summary across sales, stock, and staff activity",
+    icon: LayoutDashboard,
+  },
+  {
+    id: "staff",
+    label: "Staff & Roles",
+    subtitle: "Create employee accounts, assign roles, and manage access",
+    icon: Users,
+  },
+  {
+    id: "inventory",
+    label: "Inventory",
+    subtitle: "Products, stock thresholds, and movement ledger",
+    icon: Boxes,
+  },
+  {
+    id: "deliveries",
+    label: "Deliveries",
+    subtitle: "Incoming stock deliveries and receiving history",
+    icon: Truck,
+  },
+  {
+    id: "sales",
+    label: "Sales",
+    subtitle: "POS transactions, payment methods, and order status",
+    icon: Receipt,
+  },
+  {
+    id: "adjustments",
+    label: "Adjustments & Logs",
+    subtitle: "Review stock count adjustments and store audit logs",
+    icon: ClipboardCheck,
+  },
+];
+
+function formatMoney(amount: number) {
+  return new Intl.NumberFormat("en-PH", {
+    style: "currency",
+    currency: "PHP",
+  }).format(amount);
+}
+
+function formatDate(iso: string | null) {
+  if (!iso) return "—";
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(new Date(iso));
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const s = status.toLowerCase();
+  if (
+    s === "completed" ||
+    s === "received" ||
+    s === "approved" ||
+    s === "active"
+  ) {
+    return (
+      <span className="inline-flex items-center rounded-full bg-zinc-900 px-2.5 py-0.5 text-xs font-semibold text-white">
+        {status}
+      </span>
+    );
+  }
+  if (s === "pending" || s === "draft" || s === "low_stock") {
+    return (
+      <span className="inline-flex items-center rounded-full border border-pink-300 bg-pink-50 px-2.5 py-0.5 text-xs font-semibold text-pink-700">
+        {status.replace("_", " ")}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-full border border-zinc-300 bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-600">
+      {status.replace("_", " ")}
+    </span>
+  );
+}
+
+export function DashboardTabs({
+  currentUserId,
+  userEmail,
+  fullName,
+  roleLabel,
+  isAdmin,
+  totalRevenue,
+  activeProductsCount,
+  activeAlertsCount,
+  pendingAdjustmentsCount,
+  activeStaffCount,
+  profiles,
+  products,
+  alerts,
+  movements,
+  deliveries,
+  sales,
+  adjustments,
+  activityLogs,
+}: DashboardTabsProps) {
+  const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const currentTabMeta = TABS.find((t) => t.id === activeTab) ?? TABS[0];
+
+  const handleSelectTab = (id: TabId) => {
+    setActiveTab(id);
+    setMobileMenuOpen(false);
+  };
+
+  const badgeCountFor = (id: TabId): number | null => {
+    if (id === "inventory" && activeAlertsCount > 0) return activeAlertsCount;
+    if (id === "adjustments" && pendingAdjustmentsCount > 0)
+      return pendingAdjustmentsCount;
+    if (id === "staff") return profiles.length;
+    return null;
+  };
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col justify-between bg-zinc-950 text-white">
+      <div className="space-y-6 p-5">
+        {/* Brand */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-pink-400/30 bg-pink-500/15 text-pink-400">
+              <Store className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-bold tracking-tight text-white">
+                Save for Less
+              </p>
+              <p className="text-[11px] font-medium text-zinc-400">
+                Admin Dashboard
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Close navigation menu"
+            className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white lg:hidden"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Navigation Links */}
+        <div className="space-y-1.5">
+          <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+            Dashboard
+          </p>
+          <nav aria-label="Dashboard sections" className="space-y-1">
+            {TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              const badge = badgeCountFor(tab.id);
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => handleSelectTab(tab.id)}
+                  className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm font-medium transition ${
+                    active
+                      ? "bg-white text-zinc-950 shadow-sm"
+                      : "text-zinc-300 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon
+                      className={`h-4 w-4 ${
+                        active ? "text-pink-600" : "text-zinc-400"
+                      }`}
+                    />
+                    {tab.label}
+                  </span>
+                  {badge !== null ? (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        active
+                          ? "bg-pink-100 text-pink-700"
+                          : "bg-white/10 text-zinc-300"
+                      }`}
+                    >
+                      {badge}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Workspace Switcher */}
+        <div className="space-y-1.5 border-t border-white/10 pt-5">
+          <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+            Workspaces
+          </p>
+          <div className="space-y-1">
+            <Link
+              href="/pos"
+              className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white"
+            >
+              <ShoppingCart className="h-4 w-4 text-zinc-400" />
+              POS Terminal
+            </Link>
+            <Link
+              href="/inventory"
+              className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-zinc-300 transition hover:bg-white/10 hover:text-white"
+            >
+              <Boxes className="h-4 w-4 text-zinc-400" />
+              Inventory Control
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Staff User & Sign Out */}
+      <div className="border-t border-white/10 p-4">
+        <div className="mb-3 rounded-xl bg-white/[0.05] p-3">
+          <p className="truncate text-sm font-semibold text-white">
+            {fullName}
+          </p>
+          <p className="truncate text-xs text-zinc-400">{userEmail}</p>
+          <span className="mt-2 inline-flex items-center rounded-full border border-pink-400/30 bg-pink-500/15 px-2 py-0.5 text-[11px] font-semibold text-pink-300">
+            {roleLabel}
+          </span>
+        </div>
+
+        <form action={signOutStaff}>
+          <button
+            type="submit"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+          >
+            <LogOut className="h-3.5 w-3.5 text-pink-400" />
+            Sign Out
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-zinc-50 text-zinc-950">
+      {/* Desktop Sidebar */}
+      <aside className="hidden w-64 shrink-0 border-r border-zinc-200 lg:sticky lg:top-0 lg:block lg:h-screen">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen ? (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 h-full w-72 max-w-[85vw] shadow-2xl">
+            {sidebarContent}
+          </aside>
+        </div>
+      ) : null}
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 border-b border-zinc-200 bg-white/95 backdrop-blur-sm">
+          <div className="flex items-center justify-between gap-4 px-5 py-4 sm:px-8">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open navigation menu"
+                className="rounded-xl border border-zinc-200 bg-white p-2 text-zinc-700 hover:bg-zinc-100 lg:hidden"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div>
+                <h1 className="text-lg font-bold tracking-tight text-zinc-950">
+                  {currentTabMeta.label}
+                </h1>
+                <p className="text-xs text-zinc-500">
+                  {currentTabMeta.subtitle}
+                </p>
+              </div>
+            </div>
+
+            <div className="hidden items-center gap-2 sm:flex">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-700">
+                <span className="h-2 w-2 rounded-full bg-pink-500" />
+                {roleLabel}
+              </span>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 space-y-6 px-5 py-6 sm:px-8 sm:py-8">
+{/*       KPI STRIP
+          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
+                <span>Completed Sales</span>
+                <DollarSign className="h-4 w-4 text-pink-500" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-zinc-950">
+                {formatMoney(totalRevenue)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
+                <span>Active Products</span>
+                <Boxes className="h-4 w-4 text-zinc-400" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-zinc-950">
+                {activeProductsCount}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
+                <span>Low Stock Alerts</span>
+                <AlertTriangle className="h-4 w-4 text-pink-500" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-zinc-950">
+                {activeAlertsCount}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
+                <span>Pending Adjustments</span>
+                <ClipboardCheck className="h-4 w-4 text-zinc-400" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-zinc-950">
+                {pendingAdjustmentsCount}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs">
+              <div className="flex items-center justify-between text-xs font-medium text-zinc-500">
+                <span>Active Staff</span>
+                <Users className="h-4 w-4 text-pink-500" />
+              </div>
+              <p className="mt-2 text-2xl font-bold text-zinc-950">
+                {activeStaffCount}
+              </p>
+            </div>
+          </section>
+*/}
+          
+          {activeTab === "overview" ? (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-zinc-950">
+                    Recent Sales
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab("sales")}
+                    className="text-xs font-semibold text-pink-600 hover:text-pink-700"
+                  >
+                    View all
+                  </button>
+                </div>
+                {sales.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-zinc-500">
+                    No sales transactions recorded yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-zinc-100">
+                    {sales.slice(0, 5).map((sale) => (
+                      <div
+                        key={sale.id}
+                        className="flex items-center justify-between py-3 text-sm"
+                      >
+                        <div>
+                          <p className="font-semibold text-zinc-900">
+                            {sale.transaction_number}
+                          </p>
+                          <p className="text-xs text-zinc-500">
+                            {sale.cashier_name} &middot;{" "}
+                            {formatDate(sale.created_at)}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <StatusBadge status={sale.status} />
+                          <span className="font-semibold text-zinc-950">
+                            {formatMoney(sale.total_amount)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-zinc-950">
+                    <AlertTriangle className="h-4 w-4 text-pink-500" />
+                    Active Low Stock Alerts
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab("inventory")}
+                    className="text-xs font-semibold text-pink-600 hover:text-pink-700"
+                  >
+                    View inventory
+                  </button>
+                </div>
+                {alerts.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-zinc-500">
+                    All products are above their stock thresholds.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-zinc-100">
+                    {alerts.slice(0, 5).map((alert) => (
+                      <div
+                        key={alert.id}
+                        className="flex items-center justify-between py-3 text-sm"
+                      >
+                        <div>
+                          <p className="font-semibold text-zinc-900">
+                            {alert.product_name}
+                          </p>
+                          <p className="text-xs text-zinc-500">
+                            SKU {alert.product_code} &middot; Threshold{" "}
+                            {alert.threshold_at_alert}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-xs font-semibold text-zinc-700">
+                            Qty: {alert.quantity_at_alert}
+                          </span>
+                          <StatusBadge status={alert.alert_type} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-zinc-950">
+                    Stock Adjustments
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab("adjustments")}
+                    className="text-xs font-semibold text-pink-600 hover:text-pink-700"
+                  >
+                    Review all
+                  </button>
+                </div>
+                {adjustments.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-zinc-500">
+                    No stock adjustments submitted yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-zinc-100">
+                    {adjustments.slice(0, 5).map((adj) => (
+                      <div
+                        key={adj.id}
+                        className="flex items-center justify-between py-3 text-sm"
+                      >
+                        <div>
+                          <p className="font-semibold text-zinc-900">
+                            {adj.adjustment_number}
+                          </p>
+                          <p className="text-xs text-zinc-500">
+                            By {adj.submitted_by_name} &middot; {adj.item_count}{" "}
+                            items
+                          </p>
+                        </div>
+                        <StatusBadge status={adj.status} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+                <div className="mb-4 flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-sm font-bold text-zinc-950">
+                    <Activity className="h-4 w-4 text-pink-500" />
+                    Recent Activity Logs
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectTab("adjustments")}
+                    className="text-xs font-semibold text-pink-600 hover:text-pink-700"
+                  >
+                    View logs
+                  </button>
+                </div>
+                {activityLogs.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-zinc-500">
+                    No store activity logged yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-zinc-100">
+                    {activityLogs.slice(0, 6).map((log) => (
+                      <div key={log.id} className="py-2.5 text-sm">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium text-zinc-900">
+                            {log.description}
+                          </span>
+                          <span className="text-xs text-zinc-400">
+                            {formatDate(log.created_at)}
+                          </span>
+                        </div>
+                        <p className="text-xs text-zinc-500">
+                          {log.actor_name} &middot; {log.action}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          ) : null}
+
+          {/* STAFF & ROLES TAB */}
+          {activeTab === "staff" ? (
+            <div className="space-y-6">
+              {isAdmin ? (
+                <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+                  <div className="mb-5 border-b border-zinc-100 pb-4">
+                    <h2 className="text-base font-bold text-zinc-950">
+                      Create Staff Account &amp; Assign Role
+                    </h2>
+                    <p className="text-xs text-zinc-500">
+                      Creates the Supabase Auth login and syncs the staff
+                      profile table.
+                    </p>
+                  </div>
+                  <CreateStaffForm />
+                </section>
+              ) : null}
+
+              <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+                <div className="mb-4 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-zinc-950">
+                      Staff Profiles ({profiles.length})
+                    </h2>
+                    <p className="text-xs text-zinc-500">
+                      All employee accounts registered in the store database.
+                    </p>
+                  </div>
+                </div>
+
+                {profiles.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-zinc-500">
+                    No profiles found in `profiles` yet. Create your first staff
+                    account above.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
+                        <tr>
+                          <th className="py-3 pr-4">Staff Member</th>
+                          <th className="py-3 pr-4">Email</th>
+                          <th className="py-3 pr-4">Role</th>
+                          <th className="py-3 pr-4">Status</th>
+                          <th className="py-3 pr-4">Created</th>
+                          {isAdmin ? <th className="py-3">Manage</th> : null}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {profiles.map((p) => {
+                          const isSelf = p.id === currentUserId;
+                          return (
+                            <tr key={p.id}>
+                              <td className="py-3.5 pr-4 font-semibold text-zinc-900">
+                                {p.full_name}
+                                {isSelf ? (
+                                  <span className="ml-2 rounded-full bg-pink-50 px-2 py-0.5 text-[11px] font-semibold text-pink-700">
+                                    You
+                                  </span>
+                                ) : null}
+                              </td>
+                              <td className="py-3.5 pr-4 text-zinc-600">
+                                {p.email}
+                              </td>
+                              <td className="py-3.5 pr-4 capitalize text-zinc-800">
+                                {p.role.replace("_", " ")}
+                              </td>
+                              <td className="py-3.5 pr-4">
+                                <StatusBadge
+                                  status={p.is_active ? "active" : "inactive"}
+                                />
+                              </td>
+                              <td className="py-3.5 pr-4 text-xs text-zinc-500">
+                                {formatDate(p.created_at)}
+                              </td>
+                              {isAdmin ? (
+                                <td className="py-3.5">
+                                  {isSelf ? (
+                                    <span className="text-xs text-zinc-400">
+                                      Current session
+                                    </span>
+                                  ) : (
+                                    <form
+                                      action={updateStaffProfile}
+                                      className="flex flex-wrap items-center gap-2"
+                                    >
+                                      <input
+                                        type="hidden"
+                                        name="userId"
+                                        value={p.id}
+                                      />
+                                      <select
+                                        name="role"
+                                        defaultValue={p.role}
+                                        className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-xs text-zinc-900"
+                                      >
+                                        <option value="cashier">Cashier</option>
+                                        <option value="stock_clerk">
+                                          Stock Clerk
+                                        </option>
+                                        <option value="manager">Manager</option>
+                                        <option value="admin">Admin</option>
+                                      </select>
+                                      <select
+                                        name="isActive"
+                                        defaultValue={
+                                          p.is_active ? "true" : "false"
+                                        }
+                                        className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-xs text-zinc-900"
+                                      >
+                                        <option value="true">Active</option>
+                                        <option value="false">Inactive</option>
+                                      </select>
+                                      <button
+                                        type="submit"
+                                        className="rounded-lg bg-zinc-950 px-3 py-1 text-xs font-semibold text-white hover:bg-zinc-800"
+                                      >
+                                        Save
+                                      </button>
+                                    </form>
+                                  )}
+                                </td>
+                              ) : null}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </div>
+          ) : null}
+
+          {/* INVENTORY TAB */}
+          {activeTab === "inventory" ? (
+            <div className="space-y-6">
+              <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+                <h2 className="mb-4 text-base font-bold text-zinc-950">
+                  Product Inventory ({products.length})
+                </h2>
+                {products.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-zinc-500">
+                    No products in the database yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
+                        <tr>
+                          <th className="py-3 pr-4">Code</th>
+                          <th className="py-3 pr-4">Product</th>
+                          <th className="py-3 pr-4">Category</th>
+                          <th className="py-3 pr-4">Price</th>
+                          <th className="py-3 pr-4">Stock</th>
+                          <th className="py-3">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {products.map((prod) => {
+                          const isOut = prod.quantity <= 0;
+                          const isLow =
+                            !isOut && prod.quantity <= prod.low_stock_threshold;
+                          return (
+                            <tr key={prod.id}>
+                              <td className="py-3 pr-4 font-mono text-xs text-zinc-500">
+                                {prod.code}
+                              </td>
+                              <td className="py-3 pr-4 font-semibold text-zinc-900">
+                                {prod.name}
+                              </td>
+                              <td className="py-3 pr-4 text-zinc-600">
+                                {prod.category_name}
+                              </td>
+                              <td className="py-3 pr-4 font-medium text-zinc-900">
+                                {formatMoney(prod.price)}
+                              </td>
+                              <td className="py-3 pr-4 font-semibold text-zinc-900">
+                                {prod.quantity}
+                              </td>
+                              <td className="py-3">
+                                {isOut ? (
+                                  <StatusBadge status="out_of_stock" />
+                                ) : isLow ? (
+                                  <StatusBadge status="low_stock" />
+                                ) : (
+                                  <StatusBadge
+                                    status={
+                                      prod.is_active ? "active" : "inactive"
+                                    }
+                                  />
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+                <h2 className="mb-4 text-base font-bold text-zinc-950">
+                  Recent Inventory Movements
+                </h2>
+                {movements.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-zinc-500">
+                    No inventory movements logged yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
+                        <tr>
+                          <th className="py-3 pr-4">Product</th>
+                          <th className="py-3 pr-4">Type</th>
+                          <th className="py-3 pr-4">Change</th>
+                          <th className="py-3 pr-4">Before &rarr; After</th>
+                          <th className="py-3 pr-4">By</th>
+                          <th className="py-3">Date</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {movements.map((m) => (
+                          <tr key={m.id}>
+                            <td className="py-3 pr-4 font-semibold text-zinc-900">
+                              {m.product_name}
+                            </td>
+                            <td className="py-3 pr-4 capitalize text-zinc-600">
+                              {m.movement_type.replace("_", " ")}
+                            </td>
+                            <td className="py-3 pr-4 font-semibold text-zinc-900">
+                              {m.quantity_change > 0
+                                ? `+${m.quantity_change}`
+                                : m.quantity_change}
+                            </td>
+                            <td className="py-3 pr-4 text-zinc-600">
+                              {m.quantity_before} &rarr; {m.quantity_after}
+                            </td>
+                            <td className="py-3 pr-4 text-zinc-600">
+                              {m.performed_by_name}
+                            </td>
+                            <td className="py-3 text-xs text-zinc-500">
+                              {formatDate(m.created_at)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </div>
+          ) : null}
+
+          {/* DELIVERIES TAB */}
+          {activeTab === "deliveries" ? (
+            <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+              <h2 className="mb-4 text-base font-bold text-zinc-950">
+                Deliveries ({deliveries.length})
+              </h2>
+              {deliveries.length === 0 ? (
+                <p className="py-8 text-center text-sm text-zinc-500">
+                  No deliveries recorded yet.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
+                      <tr>
+                        <th className="py-3 pr-4">Reference #</th>
+                        <th className="py-3 pr-4">Status</th>
+                        <th className="py-3 pr-4">Items / Units</th>
+                        <th className="py-3 pr-4">Created By</th>
+                        <th className="py-3 pr-4">Received By</th>
+                        <th className="py-3">Timestamp</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100">
+                      {deliveries.map((d) => (
+                        <tr key={d.id}>
+                          <td className="py-3 pr-4 font-semibold text-zinc-900">
+                            {d.reference_number}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <StatusBadge status={d.status} />
+                          </td>
+                          <td className="py-3 pr-4 text-zinc-700">
+                            {d.item_count} SKUs ({d.total_units} units)
+                          </td>
+                          <td className="py-3 pr-4 text-zinc-600">
+                            {d.created_by_name}
+                          </td>
+                          <td className="py-3 pr-4 text-zinc-600">
+                            {d.received_by_name ?? "—"}
+                          </td>
+                          <td className="py-3 text-xs text-zinc-500">
+                            {formatDate(d.received_at ?? d.created_at)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          ) : null}
+
+          {/* SALES TAB */}
+          {activeTab === "sales" ? (
+            <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+              <h2 className="mb-4 text-base font-bold text-zinc-950">
+                Sales Transactions ({sales.length})
+              </h2>
+              {sales.length === 0 ? (
+                <p className="py-8 text-center text-sm text-zinc-500">
+                  No sales transactions recorded yet.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
+                      <tr>
+                        <th className="py-3 pr-4">Transaction #</th>
+                        <th className="py-3 pr-4">Cashier</th>
+                        <th className="py-3 pr-4">Payment</th>
+                        <th className="py-3 pr-4">Items</th>
+                        <th className="py-3 pr-4">Total</th>
+                        <th className="py-3 pr-4">Status</th>
+                        <th className="py-3">Date</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100">
+                      {sales.map((s) => (
+                        <tr key={s.id}>
+                          <td className="py-3 pr-4 font-semibold text-zinc-900">
+                            {s.transaction_number}
+                          </td>
+                          <td className="py-3 pr-4 text-zinc-600">
+                            {s.cashier_name}
+                          </td>
+                          <td className="py-3 pr-4 text-xs font-medium uppercase text-zinc-600">
+                            {s.payment_methods || "—"}
+                          </td>
+                          <td className="py-3 pr-4 text-zinc-600">
+                            {s.item_count}
+                          </td>
+                          <td className="py-3 pr-4 font-semibold text-zinc-950">
+                            {formatMoney(s.total_amount)}
+                          </td>
+                          <td className="py-3 pr-4">
+                            <StatusBadge status={s.status} />
+                          </td>
+                          <td className="py-3 text-xs text-zinc-500">
+                            {formatDate(s.created_at)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          ) : null}
+
+          {/* ADJUSTMENTS & LOGS TAB */}
+          {activeTab === "adjustments" ? (
+            <div className="space-y-6">
+              <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+                <h2 className="mb-4 text-base font-bold text-zinc-950">
+                  Stock Adjustments ({adjustments.length})
+                </h2>
+                {adjustments.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-zinc-500">
+                    No stock adjustments submitted yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
+                        <tr>
+                          <th className="py-3 pr-4">Adjustment #</th>
+                          <th className="py-3 pr-4">Submitted By</th>
+                          <th className="py-3 pr-4">Reason</th>
+                          <th className="py-3 pr-4">Items</th>
+                          <th className="py-3 pr-4">Status</th>
+                          <th className="py-3">Review</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {adjustments.map((adj) => (
+                          <tr key={adj.id}>
+                            <td className="py-3 pr-4 font-semibold text-zinc-900">
+                              {adj.adjustment_number}
+                            </td>
+                            <td className="py-3 pr-4 text-zinc-600">
+                              {adj.submitted_by_name}
+                            </td>
+                            <td className="py-3 pr-4 text-zinc-600">
+                              {adj.reason}
+                            </td>
+                            <td className="py-3 pr-4 text-zinc-600">
+                              {adj.item_count}
+                            </td>
+                            <td className="py-3 pr-4">
+                              <StatusBadge status={adj.status} />
+                            </td>
+                            <td className="py-3">
+                              {adj.status === "pending" ? (
+                                <div className="flex items-center gap-2">
+                                  <form action={reviewStockAdjustment}>
+                                    <input
+                                      type="hidden"
+                                      name="adjustmentId"
+                                      value={adj.id}
+                                    />
+                                    <input
+                                      type="hidden"
+                                      name="decision"
+                                      value="approved"
+                                    />
+                                    <button
+                                      type="submit"
+                                      className="rounded-lg bg-zinc-950 px-2.5 py-1 text-xs font-semibold text-white hover:bg-zinc-800"
+                                    >
+                                      Approve
+                                    </button>
+                                  </form>
+                                  <form action={reviewStockAdjustment}>
+                                    <input
+                                      type="hidden"
+                                      name="adjustmentId"
+                                      value={adj.id}
+                                    />
+                                    <input
+                                      type="hidden"
+                                      name="decision"
+                                      value="rejected"
+                                    />
+                                    <button
+                                      type="submit"
+                                      className="rounded-lg border border-pink-300 bg-pink-50 px-2.5 py-1 text-xs font-semibold text-pink-700 hover:bg-pink-100"
+                                    >
+                                      Reject
+                                    </button>
+                                  </form>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-zinc-400">
+                                  {adj.reviewed_by_name
+                                    ? `By ${adj.reviewed_by_name}`
+                                    : "Reviewed"}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+                <h2 className="mb-4 text-base font-bold text-zinc-950">
+                  Audit Activity Logs ({activityLogs.length})
+                </h2>
+                {activityLogs.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-zinc-500">
+                    No activity logs recorded yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-zinc-100">
+                    {activityLogs.map((log) => (
+                      <div
+                        key={log.id}
+                        className="flex flex-col justify-between gap-1 py-3 text-sm sm:flex-row sm:items-center"
+                      >
+                        <div>
+                          <p className="font-medium text-zinc-900">
+                            {log.description}
+                          </p>
+                          <p className="text-xs text-zinc-500">
+                            {log.actor_name} &middot; {log.action} (
+                            {log.entity_type})
+                          </p>
+                        </div>
+                        <span className="text-xs text-zinc-400">
+                          {formatDate(log.created_at)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          ) : null}
+        </main>
+      </div>
+    </div>
+  );
+}
