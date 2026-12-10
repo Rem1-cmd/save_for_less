@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Lock, Store } from "lucide-react";
@@ -16,6 +17,7 @@ async function LoginCardContent({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  await io();
   const supabase = await createClient(await cookies());
   const {
     data: { user },
