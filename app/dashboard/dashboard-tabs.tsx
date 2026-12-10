@@ -754,6 +754,7 @@ export function DashboardTabs({
                                     </span>
                                   ) : (
                                     <form
+                                      key={`${p.id}-${p.role}-${p.is_active}`}
                                       action={updateStaffProfile}
                                       className="flex flex-wrap items-center gap-2"
                                     >
