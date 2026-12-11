@@ -10,6 +10,8 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Pencil,
+  Plus,
   Receipt,
   ShoppingCart,
   Store,
@@ -23,6 +25,12 @@ import {
   reviewStockAdjustment,
   updateStaffProfile,
 } from "@/app/dashboard/actions";
+import {
+  insertProduct,
+  saveCategory,
+  updateProductCategory,
+  updateProductStock,
+} from "@/app/inventory/actions";
 
 export interface ProfileRow {
   id: string;
@@ -33,10 +41,16 @@ export interface ProfileRow {
   created_at: string;
 }
 
+export interface CategoryRow {
+  id: string;
+  name: string;
+}
+
 export interface ProductRow {
   id: string;
   code: string;
   name: string;
+  category_id: string;
   category_name: string;
   price: number;
   quantity: number;
@@ -122,6 +136,7 @@ interface DashboardTabsProps {
   pendingAdjustmentsCount: number;
   activeStaffCount: number;
   profiles: ProfileRow[];
+  categories: CategoryRow[];
   products: ProductRow[];
   alerts: LowStockAlertRow[];
   movements: InventoryMovementRow[];
@@ -249,6 +264,7 @@ export function DashboardTabs({
   pendingAdjustmentsCount,
   activeStaffCount,
   profiles,
+  categories,
   products,
   alerts,
   movements,
@@ -259,6 +275,12 @@ export function DashboardTabs({
 }: DashboardTabsProps) {
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showProductModal, setShowProductModal] = useState(false);
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [editingStockProduct, setEditingStockProduct] =
+    useState<ProductRow | null>(null);
+  const [editingCategory, setEditingCategory] = useState<CategoryRow | null>(null);
+  const [formError, setFormError] = useState("");
 
   const currentTabMeta = TABS.find((t) => t.id === activeTab) ?? TABS[0];
 
@@ -819,9 +841,36 @@ export function DashboardTabs({
           {activeTab === "inventory" ? (
             <div className="space-y-6">
               <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
-                <h2 className="mb-4 text-base font-bold text-zinc-950">
-                  Product Inventory ({products.length})
-                </h2>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-base font-bold text-zinc-950">
+                    Product Inventory ({products.length})
+                  </h2>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCategory(null);
+                        setFormError("");
+                        setShowCategoryModal(true);
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-300 px-3 text-xs font-bold text-zinc-700 hover:bg-zinc-50"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit Categories
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFormError("");
+                        setShowProductModal(true);
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-zinc-950 px-3 text-xs font-bold text-white hover:bg-zinc-800"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Add Product
+                    </button>
+                  </div>
+                </div>
                 {products.length === 0 ? (
                   <p className="py-8 text-center text-sm text-zinc-500">
                     No products in the database yet.
@@ -853,13 +902,50 @@ export function DashboardTabs({
                                 {prod.name}
                               </td>
                               <td className="py-3 pr-4 text-zinc-600">
-                                {prod.category_name}
+                                <form
+                                  action={async (formData) => {
+                                    await updateProductCategory(formData);
+                                  }}
+                                >
+                                  <input
+                                    type="hidden"
+                                    name="productId"
+                                    value={prod.id}
+                                  />
+                                  <select
+                                    name="categoryId"
+                                    defaultValue={prod.category_id}
+                                    onChange={(event) =>
+                                      event.currentTarget.form?.requestSubmit()
+                                    }
+                                    className="h-8 max-w-[150px] rounded-lg border border-zinc-200 bg-white px-2 text-xs font-semibold text-zinc-700 outline-none focus:border-pink-400"
+                                  >
+                                    {categories.map((item) => (
+                                      <option key={item.id} value={item.id}>
+                                        {item.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </form>
                               </td>
                               <td className="py-3 pr-4 font-medium text-zinc-900">
                                 {formatMoney(prod.price)}
                               </td>
                               <td className="py-3 pr-4 font-semibold text-zinc-900">
-                                {prod.quantity}
+                                <div className="flex items-center gap-2">
+                                  <span>{prod.quantity}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditingStockProduct(prod);
+                                      setFormError("");
+                                    }}
+                                    className="inline-flex h-7 items-center gap-1 rounded-md border border-zinc-200 px-2 text-[11px] font-bold text-zinc-600 hover:bg-zinc-50"
+                                  >
+                                    <Pencil className="h-3 w-3" />
+                                    Edit Stock
+                                  </button>
+                                </div>
                               </td>
                               <td className="py-3">
                                 {isOut ? (
@@ -1180,6 +1266,234 @@ export function DashboardTabs({
             </div>
           ) : null}
         </main>
+
+        {editingStockProduct ? (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-zinc-950/40 px-4 backdrop-blur-[2px]">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-stock-title"
+              className="w-full max-w-sm rounded-2xl border border-zinc-200 bg-white shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-pink-600">
+                    Edit Stock
+                  </p>
+                  <h2
+                    id="edit-stock-title"
+                    className="mt-1 text-base font-bold text-zinc-950"
+                  >
+                    {editingStockProduct.name}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingStockProduct(null)}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:bg-zinc-50"
+                  aria-label="Close"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <form
+                className="space-y-4 p-5"
+                action={async (formData) => {
+                  const result = await updateProductStock(formData);
+                  if (result.error) {
+                    setFormError(result.error);
+                    return;
+                  }
+                  setEditingStockProduct(null);
+                  setFormError("");
+                }}
+              >
+                <input
+                  type="hidden"
+                  name="productId"
+                  value={editingStockProduct.id}
+                />
+                {formError ? (
+                  <p className="rounded-lg border border-pink-200 bg-pink-50 px-3 py-2 text-sm font-semibold text-pink-700">
+                    {formError}
+                  </p>
+                ) : null}
+                <label className="block text-xs font-bold text-zinc-700">
+                  Current Quantity
+                  <input
+                    name="quantity"
+                    required
+                    type="number"
+                    min="0"
+                    step="1"
+                    defaultValue={editingStockProduct.quantity}
+                    className="mt-1.5 h-11 w-full rounded-lg border border-zinc-200 px-3 text-lg font-bold outline-none focus:border-pink-400 focus:ring-2 focus:ring-pink-100"
+                  />
+                </label>
+                <p className="text-xs text-zinc-500">
+                  Low-stock threshold:{" "}
+                  <span className="font-bold text-zinc-700">
+                    {editingStockProduct.low_stock_threshold}
+                  </span>
+                </p>
+                <div className="flex justify-end gap-2 border-t border-zinc-100 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setEditingStockProduct(null)}
+                    className="h-10 rounded-lg border border-zinc-200 px-4 text-sm font-bold text-zinc-700"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="h-10 rounded-lg bg-zinc-950 px-4 text-sm font-bold text-white"
+                  >
+                    Save Stock
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        ) : null}
+
+        {showProductModal ? (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-zinc-950/40 px-4 backdrop-blur-[2px]">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="admin-add-product-title"
+              className="w-full max-w-lg rounded-2xl border border-zinc-200 bg-white shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+                <h2
+                  id="admin-add-product-title"
+                  className="text-lg font-bold text-zinc-950"
+                >
+                  Add Product
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowProductModal(false)}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:bg-zinc-50"
+                  aria-label="Close"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <form
+                className="space-y-4 p-5"
+                action={async (formData) => {
+                  const result = await insertProduct(formData);
+                  if (result.error) {
+                    setFormError(result.error);
+                    return;
+                  }
+                  setShowProductModal(false);
+                }}
+              >
+                {formError ? (
+                  <p className="rounded-lg border border-pink-200 bg-pink-50 px-3 py-2 text-sm font-semibold text-pink-700">
+                    {formError}
+                  </p>
+                ) : null}
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="text-xs font-bold text-zinc-700">
+                    Product Code
+                    <input name="code" required placeholder="SKU-1001" className="mt-1.5 h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-normal outline-none focus:border-pink-400" />
+                  </label>
+                  <label className="text-xs font-bold text-zinc-700">
+                    Category
+                    <select name="categoryId" required defaultValue="" className="mt-1.5 h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-normal outline-none focus:border-pink-400">
+                      <option value="" disabled>Select category</option>
+                      {categories.map((item) => (
+                        <option key={item.id} value={item.id}>{item.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <label className="block text-xs font-bold text-zinc-700">
+                  Product Name
+                  <input name="name" required placeholder="Enter product name" className="mt-1.5 h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-normal outline-none focus:border-pink-400" />
+                </label>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="text-xs font-bold text-zinc-700">
+                    Price
+                    <input name="price" required type="number" min="0" step="0.01" defaultValue="0" className="mt-1.5 h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-normal outline-none focus:border-pink-400" />
+                  </label>
+                  <label className="text-xs font-bold text-zinc-700">
+                    Initial Stock
+                    <input name="quantity" required type="number" min="0" step="1" defaultValue="0" className="mt-1.5 h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-normal outline-none focus:border-pink-400" />
+                  </label>
+                  <label className="text-xs font-bold text-zinc-700">
+                    Low Stock At
+                    <input name="threshold" required type="number" min="0" step="1" defaultValue="5" className="mt-1.5 h-10 w-full rounded-lg border border-zinc-200 px-3 text-sm font-normal outline-none focus:border-pink-400" />
+                  </label>
+                </div>
+                <label className="flex items-center gap-2 text-sm font-semibold text-zinc-700">
+                  <input name="isActive" type="checkbox" value="true" defaultChecked className="h-4 w-4 accent-zinc-950" />
+                  Product is active
+                </label>
+                <div className="flex justify-end gap-2 border-t border-zinc-100 pt-4">
+                  <button type="button" onClick={() => setShowProductModal(false)} className="h-10 rounded-lg border border-zinc-200 px-4 text-sm font-bold text-zinc-700">Cancel</button>
+                  <button type="submit" className="h-10 rounded-lg bg-zinc-950 px-4 text-sm font-bold text-white">Insert Product</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        ) : null}
+
+        {showCategoryModal ? (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-zinc-950/40 px-4 backdrop-blur-[2px]">
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="category-editor-title"
+              className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
+                <h2 id="category-editor-title" className="text-lg font-bold text-zinc-950">
+                  Edit Categories
+                </h2>
+                <button type="button" onClick={() => setShowCategoryModal(false)} className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500" aria-label="Close">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-4 p-5">
+                {formError ? (
+                  <p className="rounded-lg border border-pink-200 bg-pink-50 px-3 py-2 text-sm font-semibold text-pink-700">{formError}</p>
+                ) : null}
+                <form
+                  action={async (formData) => {
+                    const result = await saveCategory(formData);
+                    if (result.error) {
+                      setFormError(result.error);
+                      return;
+                    }
+                    setEditingCategory(null);
+                    setFormError("");
+                  }}
+                  className="flex gap-2"
+                >
+                  <input type="hidden" name="categoryId" value={editingCategory?.id ?? ""} />
+                  <input name="name" required defaultValue={editingCategory?.name ?? ""} key={editingCategory?.id ?? "new-category"} placeholder="New category name" className="h-10 min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 text-sm outline-none focus:border-pink-400" />
+                  <button type="submit" className="h-10 rounded-lg bg-zinc-950 px-3 text-xs font-bold text-white">
+                    {editingCategory ? "Save" : "Add"}
+                  </button>
+                </form>
+                <div className="max-h-64 divide-y divide-zinc-100 overflow-y-auto border-t border-zinc-100">
+                  {categories.map((item) => (
+                    <div key={item.id} className="flex items-center justify-between py-2">
+                      <span className="text-sm font-semibold text-zinc-800">{item.name}</span>
+                      <button type="button" onClick={() => { setEditingCategory(item); setFormError(""); }} className="rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-bold text-zinc-600 hover:bg-zinc-50">
+                        Edit
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );
