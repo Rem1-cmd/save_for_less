@@ -464,12 +464,9 @@ export function InventoryWorkspace({
             <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-bold text-zinc-950">
-                    Product Catalog ({filteredProducts.length})
+                  <h2 className="text-xl font-bold text-zinc-950">
+                    Product Catalog
                   </h2>
-                  <p className="text-xs text-zinc-500">
-                    Browse SKUs, stock levels, pricing, and thresholds.
-                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
