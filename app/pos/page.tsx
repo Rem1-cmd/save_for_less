@@ -1,7 +1,20 @@
 import { Suspense } from "react";
-import { LogOut, ShoppingCart } from "lucide-react";
-import { signOutStaff } from "@/app/actions/auth";
+import { createClient as createAdminClient } from "@supabase/supabase-js";
+import {
+  PosWorkspace,
+  type PosCategory,
+  type PosProduct,
+  type PosSaleRow,
+} from "@/app/pos/pos-workspace";
 import { ROLE_LABELS, requireRole } from "@/utils/supabase/roles";
+
+function getAdminDataClient() {
+  return createAdminClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SECRET_KEY!,
+    { auth: { autoRefreshToken: false, persistSession: false } },
+  );
+}
 
 async function PosContent() {
   const { user, role, fullName } = await requireRole([
@@ -10,49 +23,85 @@ async function PosContent() {
     "cashier",
     "staff",
   ]);
+  const db = getAdminDataClient();
+
+  const [
+    profilesRes,
+    categoriesRes,
+    productsRes,
+    salesRes,
+    saleItemsRes,
+    paymentsRes,
+  ] = await Promise.all([
+    db.from("profiles").select("id, full_name"),
+    db.from("categories").select("id, name").order("name", { ascending: true }),
+    db
+      .from("products")
+      .select("id, category_id, code, name, price, quantity")
+      .eq("is_active", true)
+      .order("name", { ascending: true })
+      .limit(200),
+    db
+      .from("sales")
+      .select("id, transaction_number, cashier_id, total_amount, status, created_at")
+      .order("created_at", { ascending: false })
+      .limit(40),
+    db.from("sale_items").select("sale_id, quantity"),
+    db.from("payments").select("sale_id, payment_method"),
+  ]);
+
+  const profileMap = new Map(
+    (profilesRes.data ?? []).map((p) => [p.id, p.full_name]),
+  );
+  const categories: PosCategory[] = categoriesRes.data ?? [];
+  const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
+
+  const products: PosProduct[] = (productsRes.data ?? []).map((p) => ({
+    id: p.id,
+    category_id: p.category_id,
+    category_name: categoryMap.get(p.category_id) ?? "Uncategorized",
+    code: p.code,
+    name: p.name,
+    price: Number(p.price ?? 0),
+    quantity: Number(p.quantity ?? 0),
+  }));
+
+  const saleItemCounts = new Map<string, number>();
+  for (const si of saleItemsRes.data ?? []) {
+    saleItemCounts.set(
+      si.sale_id,
+      (saleItemCounts.get(si.sale_id) ?? 0) + Number(si.quantity ?? 0),
+    );
+  }
+
+  const salePayments = new Map<string, Set<string>>();
+  for (const pay of paymentsRes.data ?? []) {
+    const set = salePayments.get(pay.sale_id) ?? new Set<string>();
+    set.add(pay.payment_method);
+    salePayments.set(pay.sale_id, set);
+  }
+
+  const recentSales: PosSaleRow[] = (salesRes.data ?? []).map((s) => ({
+    id: s.id,
+    transaction_number: s.transaction_number,
+    cashier_name: profileMap.get(s.cashier_id) ?? "Cashier",
+    total_amount: Number(s.total_amount ?? 0),
+    status: s.status,
+    payment_methods: Array.from(salePayments.get(s.id) ?? []).join(", "),
+    item_count: saleItemCounts.get(s.id) ?? 0,
+    created_at: s.created_at,
+  }));
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white">
-              <ShoppingCart className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-slate-900">
-                Save for Less &middot; POS Terminal
-              </p>
-              <p className="text-xs text-slate-500">
-                {fullName} ({user.email}) &middot; {ROLE_LABELS[role]}
-              </p>
-            </div>
-          </div>
-
-          <form action={signOutStaff}>
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Sign Out
-            </button>
-          </form>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-6 py-10">
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
-          <h1 className="text-xl font-bold text-slate-900">
-            Point of Sale Workspace
-          </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Signed in and authorized for checkout operations. POS register
-            features will be connected here next.
-          </p>
-        </div>
-      </main>
-    </div>
+    <PosWorkspace
+      userEmail={user.email ?? ""}
+      fullName={fullName}
+      roleLabel={ROLE_LABELS[role]}
+      canNavigateAll={role === "admin" || role === "manager"}
+      categories={categories}
+      products={products}
+      recentSales={recentSales}
+    />
   );
 }
 
@@ -60,8 +109,8 @@ export default function PosPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-          Verifying staff session...
+        <div className="flex min-h-screen items-center justify-center bg-zinc-50 text-sm text-zinc-500">
+          Loading Save for Less POS Terminal...
         </div>
       }
     >

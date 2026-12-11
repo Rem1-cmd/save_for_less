@@ -217,12 +217,21 @@ function formatDate(iso: string | null) {
 
 function StatusBadge({ status }: { status: string }) {
   const s = status.toLowerCase();
-  if (
-    s === "completed" ||
-    s === "received" ||
-    s === "approved" ||
-    s === "active"
-  ) {
+  if (s === "active") {
+    return (
+      <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+        {status}
+      </span>
+    );
+  }
+  if (s === "inactive") {
+    return (
+      <span className="inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+        {status}
+      </span>
+    );
+  }
+  if (s === "completed" || s === "received" || s === "approved") {
     return (
       <span className="inline-flex items-center rounded-full bg-zinc-900 px-2.5 py-0.5 text-xs font-semibold text-white">
         {status}
