@@ -128,3 +128,29 @@
     @apply font-sans;
   }
 }
+
+/* Chrome, Safari, Edge, Opera */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Firefox */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+button {
+  --tw-duration: 300ms;
+  transition-duration: 300ms;
+}
+
+button:hover {
+  cursor: pointer;
+}
+
+button:active {
+  transform: scale(95%);
+}

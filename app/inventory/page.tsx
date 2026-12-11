@@ -1,7 +1,23 @@
 import { Suspense } from "react";
-import { Boxes, LogOut } from "lucide-react";
-import { signOutStaff } from "@/app/actions/auth";
+import { createClient as createAdminClient } from "@supabase/supabase-js";
+import {
+  InventoryWorkspace,
+  type CategoryOption,
+  type InventoryAdjustmentRow,
+  type InventoryAlertRow,
+  type InventoryDeliveryRow,
+  type InventoryMovementRow,
+  type InventoryProductRow,
+} from "@/app/inventory/inventory-workspace";
 import { ROLE_LABELS, requireRole } from "@/utils/supabase/roles";
+
+function getAdminDataClient() {
+  return createAdminClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SECRET_KEY!,
+    { auth: { autoRefreshToken: false, persistSession: false } },
+  );
+}
 
 async function InventoryContent() {
   const { user, role, fullName } = await requireRole([
@@ -10,49 +26,165 @@ async function InventoryContent() {
     "stock_clerk",
     "stock-clerk",
   ]);
+  const db = getAdminDataClient();
+
+  const [
+    profilesRes,
+    categoriesRes,
+    productsRes,
+    deliveriesRes,
+    deliveryItemsRes,
+    adjustmentsRes,
+    adjustmentItemsRes,
+    alertsRes,
+    movementsRes,
+  ] = await Promise.all([
+    db.from("profiles").select("id, full_name"),
+    db.from("categories").select("id, name").order("name", { ascending: true }),
+    db
+      .from("products")
+      .select(
+        "id, category_id, code, name, price, quantity, low_stock_threshold, is_active",
+      )
+      .order("name", { ascending: true })
+      .limit(200),
+    db
+      .from("deliveries")
+      .select(
+        "id, reference_number, status, created_by, notes, received_at, created_at",
+      )
+      .order("created_at", { ascending: false })
+      .limit(50),
+    db.from("delivery_items").select("delivery_id, quantity"),
+    db
+      .from("stock_adjustments")
+      .select("id, adjustment_number, submitted_by, status, reason, submitted_at")
+      .order("submitted_at", { ascending: false })
+      .limit(50),
+    db.from("stock_adjustment_items").select("adjustment_id"),
+    db
+      .from("low_stock_alerts")
+      .select(
+        "id, product_id, alert_type, quantity_at_alert, threshold_at_alert, created_at",
+      )
+      .eq("status", "active")
+      .order("created_at", { ascending: false })
+      .limit(50),
+    db
+      .from("inventory_movements")
+      .select(
+        "id, product_id, performed_by, movement_type, quantity_change, quantity_before, quantity_after, notes, created_at",
+      )
+      .order("created_at", { ascending: false })
+      .limit(50),
+  ]);
+
+  const profileMap = new Map(
+    (profilesRes.data ?? []).map((p) => [p.id, p.full_name]),
+  );
+  const categories: CategoryOption[] = categoriesRes.data ?? [];
+  const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
+  const productMap = new Map(
+    (productsRes.data ?? []).map((p) => [p.id, p]),
+  );
+
+  const products: InventoryProductRow[] = (productsRes.data ?? []).map((p) => ({
+    id: p.id,
+    category_id: p.category_id,
+    category_name: categoryMap.get(p.category_id) ?? "Uncategorized",
+    code: p.code,
+    name: p.name,
+    price: Number(p.price ?? 0),
+    quantity: Number(p.quantity ?? 0),
+    low_stock_threshold: Number(p.low_stock_threshold ?? 0),
+    is_active: Boolean(p.is_active),
+  }));
+
+  const deliveryStats = new Map<string, { count: number; units: number }>();
+  for (const item of deliveryItemsRes.data ?? []) {
+    const cur = deliveryStats.get(item.delivery_id) ?? { count: 0, units: 0 };
+    cur.count += 1;
+    cur.units += Number(item.quantity ?? 0);
+    deliveryStats.set(item.delivery_id, cur);
+  }
+
+  const deliveries: InventoryDeliveryRow[] = (deliveriesRes.data ?? []).map(
+    (d) => {
+      const stats = deliveryStats.get(d.id) ?? { count: 0, units: 0 };
+      return {
+        id: d.id,
+        reference_number: d.reference_number,
+        status: d.status,
+        created_by_name: profileMap.get(d.created_by) ?? "Staff",
+        item_count: stats.count,
+        total_units: stats.units,
+        notes: d.notes,
+        received_at: d.received_at,
+        created_at: d.created_at,
+      };
+    },
+  );
+
+  const adjItemCounts = new Map<string, number>();
+  for (const ai of adjustmentItemsRes.data ?? []) {
+    adjItemCounts.set(
+      ai.adjustment_id,
+      (adjItemCounts.get(ai.adjustment_id) ?? 0) + 1,
+    );
+  }
+
+  const adjustments: InventoryAdjustmentRow[] = (adjustmentsRes.data ?? []).map(
+    (a) => ({
+      id: a.id,
+      adjustment_number: a.adjustment_number,
+      submitted_by_name: profileMap.get(a.submitted_by) ?? "Staff",
+      status: a.status,
+      reason: a.reason,
+      item_count: adjItemCounts.get(a.id) ?? 0,
+      submitted_at: a.submitted_at,
+    }),
+  );
+
+  const alerts: InventoryAlertRow[] = (alertsRes.data ?? []).map((a) => {
+    const prod = productMap.get(a.product_id);
+    return {
+      id: a.id,
+      product_name: prod?.name ?? "Unknown Product",
+      product_code: prod?.code ?? "—",
+      alert_type: a.alert_type,
+      quantity_at_alert: Number(a.quantity_at_alert ?? 0),
+      threshold_at_alert: Number(a.threshold_at_alert ?? 0),
+      created_at: a.created_at,
+    };
+  });
+
+  const movements: InventoryMovementRow[] = (movementsRes.data ?? []).map(
+    (m) => ({
+      id: m.id,
+      product_name: productMap.get(m.product_id)?.name ?? "Unknown Product",
+      movement_type: m.movement_type,
+      quantity_change: Number(m.quantity_change ?? 0),
+      quantity_before: Number(m.quantity_before ?? 0),
+      quantity_after: Number(m.quantity_after ?? 0),
+      performed_by_name: profileMap.get(m.performed_by) ?? "Staff",
+      notes: m.notes,
+      created_at: m.created_at,
+    }),
+  );
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-600 text-white">
-              <Boxes className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-slate-900">
-                Save for Less &middot; Inventory Control
-              </p>
-              <p className="text-xs text-slate-500">
-                {fullName} ({user.email}) &middot; {ROLE_LABELS[role]}
-              </p>
-            </div>
-          </div>
-
-          <form action={signOutStaff}>
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Sign Out
-            </button>
-          </form>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-6 py-10">
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs">
-          <h1 className="text-xl font-bold text-slate-900">
-            Inventory Management Workspace
-          </h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Signed in and authorized for stock, deliveries, and adjustment
-            operations. Inventory modules will be connected here next.
-          </p>
-        </div>
-      </main>
-    </div>
+    <InventoryWorkspace
+      userEmail={user.email ?? ""}
+      fullName={fullName}
+      roleLabel={ROLE_LABELS[role]}
+      canNavigateAll={role === "admin" || role === "manager"}
+      categories={categories}
+      products={products}
+      deliveries={deliveries}
+      adjustments={adjustments}
+      alerts={alerts}
+      movements={movements}
+    />
   );
 }
 
@@ -60,8 +192,8 @@ export default function InventoryPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-          Verifying staff session...
+        <div className="flex min-h-screen items-center justify-center bg-zinc-50 text-sm text-zinc-500">
+          Loading Save for Less Inventory...
         </div>
       }
     >

@@ -40,9 +40,9 @@ export function StaffLoginForm({ queryError }: StaffLoginFormProps) {
       {errorMessage ? (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-pink-500/40 bg-pink-500/10 px-3.5 py-3 text-sm text-pink-200"
+          className="flex items-start gap-2.5 rounded-xl border border-pink-200 bg-pink-50 px-3.5 py-3 text-sm text-pink-900"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-pink-400" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-pink-600" />
           <span>{errorMessage}</span>
         </div>
       ) : null}
@@ -50,7 +50,7 @@ export function StaffLoginForm({ queryError }: StaffLoginFormProps) {
       <div className="space-y-1.5">
         <label
           htmlFor="staff-email"
-          className="block text-xs font-medium text-zinc-300"
+          className="block text-xs font-semibold text-zinc-700"
         >
           Staff Email
         </label>
@@ -64,7 +64,7 @@ export function StaffLoginForm({ queryError }: StaffLoginFormProps) {
             autoComplete="email"
             placeholder="name@gmail.com"
             disabled={isPending}
-            className="w-full rounded-xl border border-white/15 bg-white/[0.04] py-3 pl-10 pr-4 text-sm text-white placeholder:text-zinc-500 transition focus:border-pink-400/70 focus:bg-white/[0.07] focus:outline-none focus:ring-2 focus:ring-pink-400/20 disabled:opacity-60"
+            className="w-full rounded-xl border border-zinc-300 bg-white py-3 pl-10 pr-4 text-sm text-zinc-950 placeholder:text-zinc-400 transition focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20 disabled:opacity-60"
           />
         </div>
       </div>
@@ -72,7 +72,7 @@ export function StaffLoginForm({ queryError }: StaffLoginFormProps) {
       <div className="space-y-1.5">
         <label
           htmlFor="staff-password"
-          className="block text-xs font-medium text-zinc-300"
+          className="block text-xs font-semibold text-zinc-700"
         >
           Password
         </label>
@@ -86,13 +86,13 @@ export function StaffLoginForm({ queryError }: StaffLoginFormProps) {
             autoComplete="current-password"
             placeholder="Enter your staff password"
             disabled={isPending}
-            className="w-full rounded-xl border border-white/15 bg-white/[0.04] py-3 pl-10 pr-11 text-sm text-white placeholder:text-zinc-500 transition focus:border-pink-400/70 focus:bg-white/[0.07] focus:outline-none focus:ring-2 focus:ring-pink-400/20 disabled:opacity-60"
+            className="w-full rounded-xl border border-zinc-300 bg-white py-3 pl-10 pr-11 text-sm text-zinc-950 placeholder:text-zinc-400 transition focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20 disabled:opacity-60"
           />
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? "Hide password" : "Show password"}
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-400 transition hover:text-pink-300"
+            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-400 transition hover:text-pink-600"
           >
             {showPassword ? (
               <EyeOff className="h-4 w-4" />
@@ -106,11 +106,11 @@ export function StaffLoginForm({ queryError }: StaffLoginFormProps) {
       <button
         type="submit"
         disabled={isPending}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-black shadow-lg shadow-black/30 transition hover:bg-pink-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink-400 disabled:cursor-not-allowed disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink-500 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isPending ? (
           <>
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin text-pink-400" />
             Signing in...
           </>
         ) : (
@@ -118,11 +118,11 @@ export function StaffLoginForm({ queryError }: StaffLoginFormProps) {
         )}
       </button>
 
-      <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3 text-xs leading-relaxed text-zinc-400">
+      <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-xs leading-relaxed text-zinc-600">
         <div className="flex items-start gap-2">
-          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-pink-400" />
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-pink-500" />
           <p>
-            <strong className="font-semibold text-white">
+            <strong className="font-semibold text-zinc-900">
               Employee Use Only.
             </strong>{" "}
             Store administrators create all staff accounts and assign roles.
