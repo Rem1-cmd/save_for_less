@@ -107,11 +107,16 @@ async function DashboardContent() {
   const productMap = new Map(
     (productsRes.data ?? []).map((p) => [p.id, p]),
   );
+  const categories = (categoriesRes.data ?? []).map((c) => ({
+    id: c.id,
+    name: c.name,
+  }));
 
   const products: ProductRow[] = (productsRes.data ?? []).map((p) => ({
     id: p.id,
     code: p.code,
     name: p.name,
+    category_id: p.category_id,
     category_name: categoryMap.get(p.category_id) ?? "Uncategorized",
     price: Number(p.price ?? 0),
     quantity: Number(p.quantity ?? 0),
@@ -255,6 +260,7 @@ async function DashboardContent() {
       pendingAdjustmentsCount={pendingAdjustmentsCount}
       activeStaffCount={activeStaffCount}
       profiles={profiles}
+      categories={categories}
       products={products}
       alerts={alerts}
       movements={movements}

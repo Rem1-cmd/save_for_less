@@ -9,6 +9,7 @@ import {
   type InventoryMovementRow,
   type InventoryProductRow,
 } from "@/app/inventory/inventory-workspace";
+import { InventoryWorkspace } from "@/app/inventory/inventory-workspace";
 import { ROLE_LABELS, requireRole } from "@/utils/supabase/roles";
 
 function getAdminDataClient() {
@@ -41,6 +42,8 @@ async function InventoryContent() {
   ] = await Promise.all([
     db.from("profiles").select("id, full_name"),
     db.from("categories").select("id, name").order("name", { ascending: true }),
+  const [categoriesRes, productsRes, alertsRes] = await Promise.all([
+    db.from("categories").select("id, name").order("name"),
     db
       .from("products")
       .select(
@@ -184,6 +187,45 @@ async function InventoryContent() {
       adjustments={adjustments}
       alerts={alerts}
       movements={movements}
+      .order("name")
+      .limit(200),
+    db
+      .from("low_stock_alerts")
+      .select("id, product_id, alert_type, status")
+      .eq("status", "active"),
+  ]);
+
+  const categoryMap = new Map(
+    (categoriesRes.data ?? []).map((category) => [category.id, category.name]),
+  );
+  const activeLowStockIds = new Set(
+    (alertsRes.data ?? []).map((alert) => alert.product_id),
+  );
+
+  const products = (productsRes.data ?? []).map((product) => ({
+    id: product.id,
+    code: product.code,
+    name: product.name,
+    category: categoryMap.get(product.category_id) ?? "Uncategorized",
+    price: Number(product.price ?? 0),
+    quantity: Number(product.quantity ?? 0),
+    threshold: Number(product.low_stock_threshold ?? 0),
+    isActive: Boolean(product.is_active),
+    hasLowStockAlert: activeLowStockIds.has(product.id),
+  }));
+
+  const categories = (categoriesRes.data ?? []).map((category) => ({
+    id: category.id,
+    name: category.name,
+  }));
+
+  return (
+    <InventoryWorkspace
+      fullName={fullName}
+      email={user.email ?? ""}
+      roleLabel={ROLE_LABELS[role]}
+      categories={categories}
+      products={products}
     />
   );
 }
