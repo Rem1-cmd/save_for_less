@@ -8,11 +8,13 @@ import {
   Boxes,
   CheckCircle2,
   ClipboardCheck,
+  FolderPlus,
   LayoutDashboard,
   Loader2,
   LogOut,
   Menu,
   PackagePlus,
+  Pencil,
   Search,
   ShoppingBasket,
   ShoppingCart,
@@ -184,7 +186,21 @@ function ActionFeedback({ state }: { state: InventoryActionState }) {
 
 function StatusBadge({ status }: { status: string }) {
   const s = status.toLowerCase();
-  if (s === "received" || s === "approved" || s === "active") {
+  if (s === "active") {
+    return (
+      <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+        {status}
+      </span>
+    );
+  }
+  if (s === "inactive") {
+    return (
+      <span className="inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+        {status}
+      </span>
+    );
+  }
+  if (s === "received" || s === "approved") {
     return (
       <span className="inline-flex items-center rounded-full bg-zinc-900 px-2.5 py-0.5 text-xs font-semibold text-white">
         {status}
@@ -221,6 +237,10 @@ export function InventoryWorkspace({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] =
+    useState<InventoryProductRow | null>(null);
 
   const [catState, catAction, catPending] = useActionState(
     createCategory,
@@ -441,284 +461,137 @@ export function InventoryWorkspace({
         <main className="flex-1 space-y-6 px-5 py-6 sm:px-8 sm:py-8">
           {/* PRODUCTS TAB */}
           {activeTab === "products" ? (
-            <div className="space-y-6">
-              <div className="grid gap-6 lg:grid-cols-3">
-                {/* Add Category */}
-                <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
-                  <h2 className="mb-1 text-base font-bold text-zinc-950">
-                    Add Category
-                  </h2>
-                  <p className="mb-4 text-xs text-zinc-500">
-                    Group grocery products for POS and stock filtering.
-                  </p>
-                  <form action={catAction} className="space-y-3">
-                    <ActionFeedback state={catState} />
-                    <input
-                      name="name"
-                      type="text"
-                      required
-                      placeholder="e.g. Beverages"
-                      disabled={catPending}
-                      className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
-                    />
-                    <input
-                      name="description"
-                      type="text"
-                      placeholder="Optional description"
-                      disabled={catPending}
-                      className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
-                    />
-                    <button
-                      type="submit"
-                      disabled={catPending}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-950 px-4 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
-                    >
-                      {catPending ? (
-                        <Loader2 className="h-4 w-4 animate-spin text-pink-400" />
-                      ) : (
-                        "Add Category"
-                      )}
-                    </button>
-                  </form>
-                </section>
-
-                {/* Add Product */}
-                <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs lg:col-span-2">
-                  <h2 className="mb-1 flex items-center gap-2 text-base font-bold text-zinc-950">
-                    <PackagePlus className="h-4 w-4 text-pink-500" />
-                    Add Product
-                  </h2>
-                  <p className="mb-4 text-xs text-zinc-500">
-                    Register a new SKU in `products` and record opening stock.
-                  </p>
-                  <form action={prodAction} className="space-y-4">
-                    <ActionFeedback state={prodState} />
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      <input
-                        name="code"
-                        type="text"
-                        required
-                        placeholder="SKU / Barcode"
-                        disabled={prodPending}
-                        className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
-                      />
-                      <input
-                        name="name"
-                        type="text"
-                        required
-                        placeholder="Product Name"
-                        disabled={prodPending}
-                        className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20 sm:col-span-2"
-                      />
-                      <select
-                        name="categoryId"
-                        required
-                        defaultValue={categories[0]?.id ?? ""}
-                        disabled={prodPending || categories.length === 0}
-                        className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
-                      >
-                        {categories.length === 0 ? (
-                          <option value="">Create a category first</option>
-                        ) : (
-                          categories.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                            </option>
-                          ))
-                        )}
-                      </select>
-                      <input
-                        name="price"
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        required
-                        placeholder="Price (PHP)"
-                        disabled={prodPending}
-                        className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
-                      />
-                      <input
-                        name="quantity"
-                        type="number"
-                        min="0"
-                        required
-                        placeholder="Opening Qty"
-                        disabled={prodPending}
-                        className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
-                      />
-                      <input
-                        name="lowStockThreshold"
-                        type="number"
-                        min="0"
-                        required
-                        placeholder="Low Stock Threshold"
-                        disabled={prodPending}
-                        className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
-                      />
-                      <input
-                        name="description"
-                        type="text"
-                        placeholder="Optional description"
-                        disabled={prodPending}
-                        className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20 sm:col-span-2"
-                      />
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={prodPending || categories.length === 0}
-                      className="inline-flex items-center gap-2 rounded-xl bg-zinc-950 px-4 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
-                    >
-                      {prodPending ? (
-                        <Loader2 className="h-4 w-4 animate-spin text-pink-400" />
-                      ) : (
-                        <PackagePlus className="h-4 w-4 text-pink-400" />
-                      )}
-                      Save Product
-                    </button>
-                  </form>
-                </section>
-              </div>
-
-              {/* Product Catalog Table */}
-              <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div>
                   <h2 className="text-base font-bold text-zinc-950">
                     Product Catalog ({filteredProducts.length})
                   </h2>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-                      <input
-                        type="search"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search name or SKU..."
-                        className="rounded-xl border border-zinc-300 bg-white py-1.5 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none"
-                      />
-                    </div>
-                    <select
-                      value={categoryFilter}
-                      onChange={(e) => setCategoryFilter(e.target.value)}
-                      className="rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs text-zinc-900"
-                    >
-                      <option value="all">All Categories</option>
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <p className="text-xs text-zinc-500">
+                    Browse SKUs, stock levels, pricing, and thresholds.
+                  </p>
                 </div>
 
-                {filteredProducts.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-zinc-500">
-                    No matching products found.
-                  </p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                      <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
-                        <tr>
-                          <th className="py-3 pr-4">Code</th>
-                          <th className="py-3 pr-4">Product</th>
-                          <th className="py-3 pr-4">Category</th>
-                          <th className="py-3 pr-4">Stock</th>
-                          <th className="py-3 pr-4">Status</th>
-                          <th className="py-3">Update Price / Threshold</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-zinc-100">
-                        {filteredProducts.map((prod) => {
-                          const isOut = prod.quantity <= 0;
-                          const isLow =
-                            !isOut && prod.quantity <= prod.low_stock_threshold;
-                          return (
-                            <tr key={prod.id}>
-                              <td className="py-3 pr-4 font-mono text-xs text-zinc-500">
-                                {prod.code}
-                              </td>
-                              <td className="py-3 pr-4 font-semibold text-zinc-900">
-                                {prod.name}
-                                <span className="block text-xs font-normal text-zinc-500">
-                                  {formatMoney(prod.price)}
-                                </span>
-                              </td>
-                              <td className="py-3 pr-4 text-zinc-600">
-                                {prod.category_name}
-                              </td>
-                              <td className="py-3 pr-4 font-semibold text-zinc-900">
-                                {prod.quantity}
-                              </td>
-                              <td className="py-3 pr-4">
-                                {isOut ? (
-                                  <StatusBadge status="out_of_stock" />
-                                ) : isLow ? (
-                                  <StatusBadge status="low_stock" />
-                                ) : (
-                                  <StatusBadge
-                                    status={
-                                      prod.is_active ? "active" : "inactive"
-                                    }
-                                  />
-                                )}
-                              </td>
-                              <td className="py-3">
-                                <form
-                                  key={`${prod.id}-${prod.price}-${prod.low_stock_threshold}-${prod.is_active}`}
-                                  action={updateProductDetails}
-                                  className="flex flex-wrap items-center gap-2"
-                                >
-                                  <input
-                                    type="hidden"
-                                    name="productId"
-                                    value={prod.id}
-                                  />
-                                  <input
-                                    name="price"
-                                    type="number"
-                                    step="0.01"
-                                    min="0"
-                                    defaultValue={prod.price}
-                                    aria-label={`Price for ${prod.name}`}
-                                    className="w-24 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-900"
-                                  />
-                                  <input
-                                    name="lowStockThreshold"
-                                    type="number"
-                                    min="0"
-                                    defaultValue={prod.low_stock_threshold}
-                                    aria-label={`Threshold for ${prod.name}`}
-                                    className="w-16 rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-900"
-                                  />
-                                  <select
-                                    name="isActive"
-                                    defaultValue={
-                                      prod.is_active ? "true" : "false"
-                                    }
-                                    className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-xs text-zinc-900"
-                                  >
-                                    <option value="true">Active</option>
-                                    <option value="false">Inactive</option>
-                                  </select>
-                                  <button
-                                    type="submit"
-                                    className="rounded-lg bg-zinc-950 px-2.5 py-1 text-xs font-semibold text-white hover:bg-zinc-800"
-                                  >
-                                    Save
-                                  </button>
-                                </form>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setCategoryModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 transition hover:bg-zinc-100"
+                  >
+                    <FolderPlus className="h-4 w-4 text-pink-500" />
+                    Add Category
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProductModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-950 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800"
+                  >
+                    <PackagePlus className="h-4 w-4 text-pink-400" />
+                    Add Product
+                  </button>
+                </div>
+              </div>
+
+              <div className="mb-5 flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search product name or SKU..."
+                    className="w-full rounded-xl border border-zinc-300 bg-white py-2 pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none"
+                  />
+                </div>
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs text-zinc-900"
+                >
+                  <option value="all">All Categories</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {filteredProducts.length === 0 ? (
+                <p className="py-10 text-center text-sm text-zinc-500">
+                  No matching products found.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
+                      <tr>
+                        <th className="py-3 pr-4">Code</th>
+                        <th className="py-3 pr-4">Product</th>
+                        <th className="py-3 pr-4">Category</th>
+                        <th className="py-3 pr-4">Price</th>
+                        <th className="py-3 pr-4">Stock</th>
+                        <th className="py-3 pr-4">Threshold</th>
+                        <th className="py-3 pr-4">Status</th>
+                        <th className="py-3 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-100">
+                      {filteredProducts.map((prod) => {
+                        const isOut = prod.quantity <= 0;
+                        const isLow =
+                          !isOut && prod.quantity <= prod.low_stock_threshold;
+                        return (
+                          <tr key={prod.id} className="hover:bg-zinc-50/70">
+                            <td className="py-3.5 pr-4 font-mono text-xs text-zinc-500">
+                              {prod.code}
+                            </td>
+                            <td className="py-3.5 pr-4 font-semibold text-zinc-900">
+                              {prod.name}
+                            </td>
+                            <td className="py-3.5 pr-4 text-zinc-600">
+                              {prod.category_name}
+                            </td>
+                            <td className="py-3.5 pr-4 font-medium text-zinc-900">
+                              {formatMoney(prod.price)}
+                            </td>
+                            <td className="py-3.5 pr-4 font-semibold text-zinc-900">
+                              {prod.quantity}
+                            </td>
+                            <td className="py-3.5 pr-4 text-zinc-500">
+                              {prod.low_stock_threshold}
+                            </td>
+                            <td className="py-3.5 pr-4">
+                              {isOut ? (
+                                <StatusBadge status="out_of_stock" />
+                              ) : isLow ? (
+                                <StatusBadge status="low_stock" />
+                              ) : (
+                                <StatusBadge
+                                  status={
+                                    prod.is_active ? "active" : "inactive"
+                                  }
+                                />
+                              )}
+                            </td>
+                            <td className="py-3.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setEditingProduct(prod)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-700 transition hover:border-pink-300 hover:text-zinc-950"
+                              >
+                                <Pencil className="h-3.5 w-3.5 text-pink-500" />
+                                Edit
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
                     </table>
                   </div>
                 )}
-              </section>
-            </div>
+            </section>
           ) : null}
 
           {/* DELIVERIES TAB */}
@@ -1066,6 +939,351 @@ export function InventoryWorkspace({
           ) : null}
         </main>
       </div>
+
+      {/* Add Category Modal */}
+      {categoryModalOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-category-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FolderPlus className="h-5 w-5 text-pink-500" />
+                <h2 id="add-category-title" className="text-base font-bold text-zinc-950">
+                  Add Category
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCategoryModalOpen(false)}
+                aria-label="Close Add Category modal"
+                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mb-4 text-xs text-zinc-500">
+              Group grocery products for POS and stock filtering.
+            </p>
+            <form action={catAction} className="space-y-3">
+              <ActionFeedback state={catState} />
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-zinc-700">
+                  Category Name
+                </label>
+                <input
+                  name="name"
+                  type="text"
+                  required
+                  placeholder="e.g. Beverages"
+                  disabled={catPending}
+                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-zinc-700">
+                  Description
+                </label>
+                <input
+                  name="description"
+                  type="text"
+                  placeholder="Optional description"
+                  disabled={catPending}
+                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCategoryModalOpen(false)}
+                  className="rounded-xl border border-zinc-200 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={catPending}
+                  className="inline-flex items-center gap-2 rounded-xl bg-zinc-950 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
+                >
+                  {catPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-pink-400" />
+                  ) : (
+                    "Add Category"
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Add Product Modal */}
+      {productModalOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-product-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <PackagePlus className="h-5 w-5 text-pink-500" />
+                <h2 id="add-product-title" className="text-base font-bold text-zinc-950">
+                  Add Product
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProductModalOpen(false)}
+                aria-label="Close Add Product modal"
+                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mb-4 text-xs text-zinc-500">
+              Register a new SKU and record opening stock.
+            </p>
+            <form action={prodAction} className="space-y-4">
+              <ActionFeedback state={prodState} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-zinc-700">
+                    SKU / Barcode
+                  </label>
+                  <input
+                    name="code"
+                    type="text"
+                    required
+                    placeholder="e.g. BEV-001"
+                    disabled={prodPending}
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-zinc-700">
+                    Category
+                  </label>
+                  <select
+                    name="categoryId"
+                    required
+                    defaultValue={categories[0]?.id ?? ""}
+                    disabled={prodPending || categories.length === 0}
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                  >
+                    {categories.length === 0 ? (
+                      <option value="">Create a category first</option>
+                    ) : (
+                      categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="block text-xs font-semibold text-zinc-700">
+                    Product Name
+                  </label>
+                  <input
+                    name="name"
+                    type="text"
+                    required
+                    placeholder="Product Name"
+                    disabled={prodPending}
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-zinc-700">
+                    Price (PHP)
+                  </label>
+                  <input
+                    name="price"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    required
+                    placeholder="0.00"
+                    disabled={prodPending}
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-zinc-700">
+                    Opening Quantity
+                  </label>
+                  <input
+                    name="quantity"
+                    type="number"
+                    min="0"
+                    defaultValue={0}
+                    required
+                    disabled={prodPending}
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-zinc-700">
+                    Low Stock Threshold
+                  </label>
+                  <input
+                    name="lowStockThreshold"
+                    type="number"
+                    min="0"
+                    defaultValue={10}
+                    required
+                    disabled={prodPending}
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-zinc-700">
+                    Description
+                  </label>
+                  <input
+                    name="description"
+                    type="text"
+                    placeholder="Optional"
+                    disabled={prodPending}
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                  />
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setProductModalOpen(false)}
+                  className="rounded-xl border border-zinc-200 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={prodPending || categories.length === 0}
+                  className="inline-flex items-center gap-2 rounded-xl bg-zinc-950 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
+                >
+                  {prodPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-pink-400" />
+                  ) : (
+                    <PackagePlus className="h-4 w-4 text-pink-400" />
+                  )}
+                  Save Product
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Edit Product Price & Threshold Modal */}
+      {editingProduct ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-product-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Pencil className="h-4 w-4 text-pink-500" />
+                <div>
+                  <h2 id="edit-product-title" className="text-base font-bold text-zinc-950">
+                    Edit Product
+                  </h2>
+                  <p className="font-mono text-xs text-zinc-500">
+                    {editingProduct.name} ({editingProduct.code})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingProduct(null)}
+                aria-label="Close Edit Product modal"
+                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form
+              key={editingProduct.id}
+              action={async (formData) => {
+                await updateProductDetails(formData);
+                setEditingProduct(null);
+              }}
+              className="space-y-4"
+            >
+              <input
+                type="hidden"
+                name="productId"
+                value={editingProduct.id}
+              />
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-zinc-700">
+                  Price (PHP)
+                </label>
+                <input
+                  name="price"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  defaultValue={editingProduct.price}
+                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-zinc-700">
+                  Low Stock Threshold
+                </label>
+                <input
+                  name="lowStockThreshold"
+                  type="number"
+                  min="0"
+                  required
+                  defaultValue={editingProduct.low_stock_threshold}
+                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="block text-xs font-semibold text-zinc-700">
+                  Status
+                </label>
+                <select
+                  name="isActive"
+                  defaultValue={editingProduct.is_active ? "true" : "false"}
+                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-pink-500 focus:outline-none focus:ring-2 focus:ring-pink-500/20"
+                >
+                  <option value="true">Active</option>
+                  <option value="false">Inactive</option>
+                </select>
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingProduct(null)}
+                  className="rounded-xl border border-zinc-200 px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-zinc-950 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
+                >
+                  Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
