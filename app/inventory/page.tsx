@@ -60,7 +60,7 @@ async function InventoryContent() {
       .from("stock_adjustments")
       .select("id, adjustment_number, submitted_by, status, reason, submitted_at")
       .order("submitted_at", { ascending: false })
-      .limit(50),
+      .limit(200),
     db.from("stock_adjustment_items").select("adjustment_id"),
     db
       .from("low_stock_alerts")
@@ -76,7 +76,7 @@ async function InventoryContent() {
         "id, product_id, performed_by, movement_type, quantity_change, quantity_before, quantity_after, notes, created_at",
       )
       .order("created_at", { ascending: false })
-      .limit(50),
+      .limit(200),
   ]);
 
   const profileMap = new Map(

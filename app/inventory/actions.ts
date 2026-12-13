@@ -377,7 +377,6 @@ export async function submitStockAdjustment(
   }
 
   const systemQty = Number(product.quantity ?? 0);
-  const diff = countedQuantity - systemQty;
   const adjNumber = `ADJ-${Date.now().toString().slice(-6)}`;
 
   const { data: adj, error: adjErr } = await db
@@ -401,7 +400,6 @@ export async function submitStockAdjustment(
     product_id: product.id,
     system_quantity: systemQty,
     counted_quantity: countedQuantity,
-    quantity_change: diff,
   });
 
   if (itemErr) {

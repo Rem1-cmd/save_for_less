@@ -45,7 +45,7 @@ async function PosContent() {
       .from("sales")
       .select("id, transaction_number, cashier_id, total_amount, status, created_at")
       .order("created_at", { ascending: false })
-      .limit(40),
+      .limit(100),
     db.from("sale_items").select("sale_id, quantity"),
     db.from("payments").select("sale_id, payment_method"),
   ]);
