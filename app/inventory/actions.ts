@@ -237,6 +237,156 @@ export async function updateProductDetails(formData: FormData) {
   revalidatePath("/dashboard");
 }
 
+export async function insertProduct(
+  formData: FormData,
+): Promise<InventoryActionState> {
+  const mappedFormData = new FormData();
+  for (const [key, value] of formData.entries()) {
+    mappedFormData.append(key, value);
+  }
+
+  const threshold = mappedFormData.get("threshold");
+  if (threshold !== null && !mappedFormData.has("lowStockThreshold")) {
+    mappedFormData.set("lowStockThreshold", String(threshold));
+  }
+
+  return createProduct({}, mappedFormData);
+}
+
+export async function saveCategory(
+  formData: FormData,
+): Promise<InventoryActionState> {
+  const { user } = await requireRole(INVENTORY_ROLES);
+  const categoryId = String(formData.get("categoryId") ?? "").trim();
+  const name = String(formData.get("name") ?? "").trim();
+
+  if (!name) {
+    return { error: "Category name is required." };
+  }
+
+  const db = getAdminClient();
+
+  if (categoryId) {
+    const { data, error } = await db
+      .from("categories")
+      .update({ name })
+      .eq("id", categoryId)
+      .select("id, name")
+      .single();
+
+    if (error || !data) {
+      return { error: error?.message ?? "Failed to update category." };
+    }
+
+    await db.from("activity_logs").insert({
+      user_id: user.id,
+      action: "category.updated",
+      entity_type: "category",
+      entity_id: data.id,
+      description: `Updated category "${data.name}"`,
+    });
+
+    revalidatePath("/inventory");
+    revalidatePath("/dashboard");
+    return { success: `Category "${data.name}" updated.` };
+  }
+
+  return createCategory({}, formData);
+}
+
+export async function updateProductCategory(
+  formData: FormData,
+): Promise<InventoryActionState> {
+  const { user } = await requireRole(INVENTORY_ROLES);
+  const productId = String(formData.get("productId") ?? "").trim();
+  const categoryId = String(formData.get("categoryId") ?? "").trim();
+
+  if (!productId || !categoryId) {
+    return { error: "Product and category are required." };
+  }
+
+  const db = getAdminClient();
+  const { data, error } = await db
+    .from("products")
+    .update({ category_id: categoryId })
+    .eq("id", productId)
+    .select("id, name")
+    .single();
+
+  if (error || !data) {
+    return { error: error?.message ?? "Failed to update product category." };
+  }
+
+  await db.from("activity_logs").insert({
+    user_id: user.id,
+    action: "product.category_updated",
+    entity_type: "product",
+    entity_id: data.id,
+    description: `Changed category for ${data.name}`,
+  });
+
+  revalidatePath("/inventory");
+  revalidatePath("/pos");
+  revalidatePath("/dashboard");
+  return { success: "Product category updated." };
+}
+
+export async function updateProductStock(
+  formData: FormData,
+): Promise<InventoryActionState> {
+  const { user } = await requireRole(INVENTORY_ROLES);
+  const productId = String(formData.get("productId") ?? "").trim();
+  const quantity = Math.floor(Number(formData.get("quantity") ?? -1));
+
+  if (!productId) {
+    return { error: "Product is required." };
+  }
+  if (!Number.isFinite(quantity) || quantity < 0) {
+    return { error: "Quantity must be 0 or greater." };
+  }
+
+  const db = getAdminClient();
+  const { data: product, error: productError } = await db
+    .from("products")
+    .select("id, name, quantity, low_stock_threshold")
+    .eq("id", productId)
+    .single();
+
+  if (productError || !product) {
+    return { error: "Selected product was not found." };
+  }
+
+  const beforeQuantity = Number(product.quantity ?? 0);
+  const { error } = await db
+    .from("products")
+    .update({ quantity })
+    .eq("id", productId);
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  await syncLowStockAlert(
+    db,
+    productId,
+    quantity,
+    Number(product.low_stock_threshold ?? 0),
+  );
+
+  await db.from("activity_logs").insert({
+    user_id: user.id,
+    action: "product.stock_updated",
+    entity_type: "product",
+    entity_id: productId,
+    description: `Updated stock for ${product.name} (${beforeQuantity} -> ${quantity})`,
+  });
+
+  revalidatePath("/inventory");
+  revalidatePath("/pos");
+  revalidatePath("/dashboard");
+  return { success: `Stock updated to ${quantity}.` };
+}
+
 export async function receiveDelivery(
   _prev: InventoryActionState,
   formData: FormData,
