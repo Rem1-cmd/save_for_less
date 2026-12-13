@@ -30,6 +30,11 @@ import {
   updateProductDetails,
   type InventoryActionState,
 } from "@/app/inventory/actions";
+import {
+  DatePeriodFilter,
+  matchesDatePeriod,
+  type DatePeriod,
+} from "@/lib/date-filter";
 
 export interface CategoryOption {
   id: string;
@@ -186,36 +191,27 @@ function ActionFeedback({ state }: { state: InventoryActionState }) {
 
 function StatusBadge({ status }: { status: string }) {
   const s = status.toLowerCase();
-  if (s === "active") {
+  if (
+    s === "active" ||
+    s === "completed" ||
+    s === "approved" ||
+    s === "received"
+  ) {
     return (
       <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
         {status}
       </span>
     );
   }
-  if (s === "inactive") {
+  if (s === "pending" || s === "draft" || s === "low_stock") {
     return (
-      <span className="inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700">
-        {status}
-      </span>
-    );
-  }
-  if (s === "received" || s === "approved") {
-    return (
-      <span className="inline-flex items-center rounded-full bg-zinc-900 px-2.5 py-0.5 text-xs font-semibold text-white">
-        {status}
-      </span>
-    );
-  }
-  if (s === "pending" || s === "low_stock" || s === "out_of_stock") {
-    return (
-      <span className="inline-flex items-center rounded-full border border-pink-300 bg-pink-50 px-2.5 py-0.5 text-xs font-semibold text-pink-700">
+      <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
         {status.replaceAll("_", " ")}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center rounded-full border border-zinc-300 bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-600">
+    <span className="inline-flex items-center rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700">
       {status.replaceAll("_", " ")}
     </span>
   );
@@ -241,6 +237,20 @@ export function InventoryWorkspace({
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] =
     useState<InventoryProductRow | null>(null);
+  const [adjustmentsPeriod, setAdjustmentsPeriod] = useState<DatePeriod>("all");
+  const [movementsPeriod, setMovementsPeriod] = useState<DatePeriod>("all");
+
+  const filteredAdjustments = useMemo(
+    () =>
+      adjustments.filter((a) =>
+        matchesDatePeriod(a.submitted_at, adjustmentsPeriod),
+      ),
+    [adjustments, adjustmentsPeriod],
+  );
+  const filteredMovements = useMemo(
+    () => movements.filter((m) => matchesDatePeriod(m.created_at, movementsPeriod)),
+    [movements, movementsPeriod],
+  );
 
   const [catState, catAction, catPending] = useActionState(
     createCategory,
@@ -644,7 +654,6 @@ export function InventoryWorkspace({
                       type="number"
                       step="0.01"
                       min="0"
-                      defaultValue={0}
                       required
                       placeholder="Unit Cost"
                       disabled={delPending}
@@ -790,12 +799,18 @@ export function InventoryWorkspace({
               </section>
 
               <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
-                <h2 className="mb-4 text-base font-bold text-zinc-950">
-                  Submitted Adjustments ({adjustments.length})
-                </h2>
-                {adjustments.length === 0 ? (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-base font-bold text-zinc-950">
+                    Submitted Adjustments ({filteredAdjustments.length})
+                  </h2>
+                  <DatePeriodFilter
+                    value={adjustmentsPeriod}
+                    onChange={setAdjustmentsPeriod}
+                  />
+                </div>
+                {filteredAdjustments.length === 0 ? (
                   <p className="py-8 text-center text-sm text-zinc-500">
-                    No stock adjustments submitted yet.
+                    No stock adjustments found for this period.
                   </p>
                 ) : (
                   <div className="overflow-x-auto">
@@ -811,7 +826,7 @@ export function InventoryWorkspace({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
-                        {adjustments.map((adj) => (
+                        {filteredAdjustments.map((adj) => (
                           <tr key={adj.id}>
                             <td className="py-3 pr-4 font-semibold text-zinc-900">
                               {adj.adjustment_number}
@@ -882,12 +897,18 @@ export function InventoryWorkspace({
               </section>
 
               <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
-                <h2 className="mb-4 text-base font-bold text-zinc-950">
-                  Inventory Movement Ledger ({movements.length})
-                </h2>
-                {movements.length === 0 ? (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-base font-bold text-zinc-950">
+                    Inventory Movement Ledger ({filteredMovements.length})
+                  </h2>
+                  <DatePeriodFilter
+                    value={movementsPeriod}
+                    onChange={setMovementsPeriod}
+                  />
+                </div>
+                {filteredMovements.length === 0 ? (
                   <p className="py-6 text-center text-sm text-zinc-500">
-                    No inventory movements recorded yet.
+                    No inventory movements found for this period.
                   </p>
                 ) : (
                   <div className="overflow-x-auto">
@@ -903,7 +924,7 @@ export function InventoryWorkspace({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
-                        {movements.map((m) => (
+                        {filteredMovements.map((m) => (
                           <tr key={m.id}>
                             <td className="py-3 pr-4 font-semibold text-zinc-900">
                               {m.product_name}

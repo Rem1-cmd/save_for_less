@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { signOutStaff } from "@/app/actions/auth";
 import { completeSale, type PosCheckoutState } from "@/app/pos/actions";
+import { matchesDatePeriod } from "@/lib/date-filter";
 
 export interface PosCategory {
   id: string;
@@ -122,6 +123,11 @@ export function PosWorkspace({
   const [cashTendered, setCashTendered] = useState("");
   const [referenceNumber, setReferenceNumber] = useState("");
   const [dismissedTxn, setDismissedTxn] = useState<string | null>(null);
+
+  const todaysSales = useMemo(
+    () => recentSales.filter((s) => matchesDatePeriod(s.created_at, "today")),
+    [recentSales],
+  );
 
   const [checkoutState, checkoutAction, isPending] = useActionState(
     completeSale,
@@ -287,7 +293,7 @@ export function PosWorkspace({
                     />
                     {tab.label}
                   </span>
-                  {tab.id === "history" ? (
+                      {tab.id === "history" ? (
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                         active
@@ -295,7 +301,7 @@ export function PosWorkspace({
                           : "bg-white/10 text-zinc-300"
                       }`}
                     >
-                      {recentSales.length}
+                      {todaysSales.length}
                     </span>
                   ) : null}
                 </button>
@@ -720,12 +726,19 @@ export function PosWorkspace({
             </div>
           ) : (
             <section className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
-              <h2 className="mb-4 text-base font-bold text-zinc-950">
-                Recent POS Transactions ({recentSales.length})
-              </h2>
-              {recentSales.length === 0 ? (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-bold text-zinc-950">
+                    Today&apos;s Sales ({todaysSales.length})
+                  </h2>
+                  <p className="text-xs text-zinc-500">
+                    Showing POS transactions completed today.
+                  </p>
+                </div>
+              </div>
+              {todaysSales.length === 0 ? (
                 <p className="py-8 text-center text-sm text-zinc-500">
-                  No sales transactions recorded yet.
+                  No sales transactions recorded today yet.
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -742,7 +755,7 @@ export function PosWorkspace({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-100">
-                      {recentSales.map((s) => (
+                      {todaysSales.map((s) => (
                         <tr key={s.id}>
                           <td className="py-3 pr-4 font-semibold text-zinc-900">
                             {s.transaction_number}
@@ -761,10 +774,10 @@ export function PosWorkspace({
                           </td>
                           <td className="py-3 pr-4">
                             <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
                                 s.status === "completed"
-                                  ? "bg-zinc-900 text-white"
-                                  : "border border-pink-300 bg-pink-50 text-pink-700"
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                  : "border-red-200 bg-red-50 text-red-700"
                               }`}
                             >
                               {s.status}

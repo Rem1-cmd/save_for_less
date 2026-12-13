@@ -154,3 +154,7 @@ button:hover {
 button:active {
   transform: scale(95%);
 }
+
+::-webkit-scrollbar {
+  display: none;
+}

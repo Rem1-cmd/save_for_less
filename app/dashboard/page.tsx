@@ -8,6 +8,7 @@ import {
   type LowStockAlertRow,
   type ProductRow,
   type ProfileRow,
+  type SaleItemDetail,
   type SaleRow,
   type StockAdjustmentRow,
 } from "@/app/dashboard/dashboard-tabs";
@@ -66,7 +67,7 @@ async function DashboardContent() {
         "id, product_id, performed_by, movement_type, quantity_change, quantity_before, quantity_after, created_at",
       )
       .order("created_at", { ascending: false })
-      .limit(50),
+      .limit(200),
     db
       .from("deliveries")
       .select(
@@ -81,8 +82,10 @@ async function DashboardContent() {
         "id, transaction_number, cashier_id, total_amount, status, created_at",
       )
       .order("created_at", { ascending: false })
-      .limit(50),
-    db.from("sale_items").select("sale_id, quantity"),
+      .limit(200),
+    db
+      .from("sale_items")
+      .select("sale_id, product_name, product_code, quantity, unit_price, subtotal"),
     db.from("payments").select("sale_id, payment_method"),
     db
       .from("stock_adjustments")
@@ -90,13 +93,13 @@ async function DashboardContent() {
         "id, adjustment_number, submitted_by, reviewed_by, status, reason, submitted_at",
       )
       .order("submitted_at", { ascending: false })
-      .limit(50),
+      .limit(200),
     db.from("stock_adjustment_items").select("adjustment_id"),
     db
       .from("activity_logs")
       .select("id, user_id, action, entity_type, description, created_at")
       .order("created_at", { ascending: false })
-      .limit(50),
+      .limit(200),
   ]);
 
   const profiles: ProfileRow[] = profilesRes.data ?? [];
@@ -178,11 +181,19 @@ async function DashboardContent() {
   });
 
   const saleItemCounts = new Map<string, number>();
+  const saleItemsMap = new Map<string, SaleItemDetail[]>();
   for (const si of saleItemsRes.data ?? []) {
-    saleItemCounts.set(
-      si.sale_id,
-      (saleItemCounts.get(si.sale_id) ?? 0) + Number(si.quantity ?? 0),
-    );
+    const qty = Number(si.quantity ?? 0);
+    saleItemCounts.set(si.sale_id, (saleItemCounts.get(si.sale_id) ?? 0) + qty);
+    const list = saleItemsMap.get(si.sale_id) ?? [];
+    list.push({
+      product_name: si.product_name,
+      product_code: si.product_code,
+      quantity: qty,
+      unit_price: Number(si.unit_price ?? 0),
+      subtotal: Number(si.subtotal ?? 0),
+    });
+    saleItemsMap.set(si.sale_id, list);
   }
 
   const salePayments = new Map<string, Set<string>>();
@@ -200,6 +211,7 @@ async function DashboardContent() {
     status: s.status,
     payment_methods: Array.from(salePayments.get(s.id) ?? []).join(", "),
     item_count: saleItemCounts.get(s.id) ?? 0,
+    items: saleItemsMap.get(s.id) ?? [],
     created_at: s.created_at,
   }));
 
