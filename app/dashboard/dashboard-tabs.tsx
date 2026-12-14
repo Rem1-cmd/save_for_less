@@ -26,6 +26,12 @@ import {
   updateStaffProfile,
 } from "@/app/dashboard/actions";
 import {
+  insertProduct,
+  saveCategory,
+  updateProductCategory,
+  updateProductStock,
+} from "@/app/inventory/actions";
+import {
   DatePeriodFilter,
   matchesDatePeriod,
   type DatePeriod,
@@ -278,6 +284,11 @@ export function DashboardTabs({
   const [salesPeriod, setSalesPeriod] = useState<DatePeriod>("all");
   const [adjustmentsPeriod, setAdjustmentsPeriod] = useState<DatePeriod>("all");
   const [logsPeriod, setLogsPeriod] = useState<DatePeriod>("all");
+  const [editingCategory, setEditingCategory] = useState<CategoryRow | null>(null);
+  const [editingStockProduct, setEditingStockProduct] = useState<ProductRow | null>(null);
+  const [formError, setFormError] = useState("");
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [showProductModal, setShowProductModal] = useState(false);
 
   const filteredMovements = useMemo(
     () => movements.filter((m) => matchesDatePeriod(m.created_at, movementsPeriod)),
